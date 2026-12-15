@@ -10,6 +10,7 @@
   "dependencies": {
     "@lc/shared": "*",
     "pixi.js": "^8.23.0",
+    "qrcode-generator": "^2.0.4",
     "vue": "^3.5.47",
     "vue-router": "^5.7.1"
   },

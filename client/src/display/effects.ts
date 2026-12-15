@@ -267,3 +267,201 @@ export class Flow extends Effect {
     this.head.destroy();
   }
 }
+
+function halo(glow: Texture, halos: Container, tint: number, diameter: number, x: number, y: number): Sprite {
+  const s = new Sprite(glow);
+  s.anchor.set(0.5);
+  s.tint = tint;
+  s.blendMode = "add";
+  s.scale.set(diameter / glow.width);
+  s.position.set(x, y);
+  s.alpha = 0;
+  halos.addChild(s);
+  return s;
+}
+
+/**
+ * Drift: a slow, soft cloud, like ink settling in still water. Pleasant feelings
+ * spread and rise a little; unpleasant ones gather inward and sink.
+ */
+export class Drift extends Effect {
+  readonly life: number;
+  private slots: number[];
+  private cx: number; private cy: number; private R: number;
+  private ox: Float32Array; private oy: Float32Array; private ph: Float32Array;
+  private core: Sprite;
+  private zoff: number;
+
+  constructor(ev: VisualEvent, pool: ParticlePool, halos: Container, glow: Texture, s: Stage) {
+    super(ev, pool, halos);
+    const r = this.rand;
+    this.life = lerp(20, 15, ev.arousal);
+    this.zoff = r() * 100;
+    const m = Math.min(s.w, s.h);
+    this.cx = lerp(0.2, 0.8, r()) * s.w;
+    this.cy = lerp(0.2, 0.75, r()) * s.h;
+    this.R = m * lerp(0.1, 0.18, ev.intensity);
+    this.slots = pool.take(Math.round(lerp(120, 260, ev.intensity) * (s.reduced ? 0.5 : 1)));
+    const n = this.slots.length;
+    this.ox = new Float32Array(n); this.oy = new Float32Array(n); this.ph = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const a = r() * TAU;
+      const d = this.R * Math.sqrt(r());
+      this.ox[i] = Math.cos(a) * d;
+      this.oy[i] = Math.sin(a) * d * 0.7;
+      this.ph[i] = r() * TAU;
+      const p = pool.ps[this.slots[i]];
+      p.tint = samplePalette(this.palette, lerp(0.35, 0.8, r()));
+      p.scaleX = p.scaleY = lerp(0.3, 0.6, r());
+    }
+    this.core = halo(glow, halos, this.palette[1], this.R * 3.2, this.cx, this.cy);
+  }
+
+  update(dt: number, s: Stage) {
+    this.age += dt;
+    const env = this.envelope(3) * this.bright;
+    const settle = this.ev.valence < 0 ? -1 : 1; // -1 gathers in and sinks, +1 opens and rises
+    const spread = 1 + settle * 0.35 * smooth(this.age / this.life);
+    const lift = -settle * 6 * this.age;
+    for (let i = 0; i < this.slots.length; i++) {
+      const p = this.pool.ps[this.slots[i]];
+      const fa = s.noise((this.cx + this.ox[i]) * 0.003, (this.cy + this.oy[i]) * 0.003, this.zoff + this.age * 0.03) * TAU;
+      this.ox[i] += Math.cos(fa) * 3 * dt;
+      this.oy[i] += Math.sin(fa) * 3 * dt;
+      p.x = this.cx + this.ox[i] * spread;
+      p.y = this.cy + this.oy[i] * spread + lift;
+      p.alpha = env * 0.4 * (0.7 + 0.3 * Math.sin(this.age * 0.6 + this.ph[i]));
+    }
+    this.core.y = this.cy + lift;
+    this.core.alpha = env * 0.35;
+  }
+
+  dispose() {
+    this.pool.release(this.slots);
+    this.core.destroy();
+  }
+}
+
+/**
+ * Pulse: rings of light ripple outward from a point, like a heartbeat in water.
+ * Arousal sets the tempo. Rings swell and fade smoothly: no strobing.
+ */
+export class Pulse extends Effect {
+  readonly life: number;
+  private slots: number[];
+  private rings: number; private interval: number; private ringLife: number;
+  private cx: number; private cy: number; private R: number;
+  private ang: Float32Array; private ring: Uint8Array; private ph: Float32Array;
+  private core: Sprite;
+
+  constructor(ev: VisualEvent, pool: ParticlePool, halos: Container, glow: Texture, s: Stage) {
+    super(ev, pool, halos);
+    const r = this.rand;
+    this.rings = 3 + Math.round(ev.intensity * 3);
+    this.interval = lerp(2.4, 1.1, ev.arousal);
+    this.ringLife = lerp(6, 3.5, ev.arousal);
+    this.life = (this.rings - 1) * this.interval + this.ringLife + 0.5;
+    const m = Math.min(s.w, s.h);
+    this.cx = lerp(0.2, 0.8, r()) * s.w;
+    this.cy = lerp(0.2, 0.8, r()) * s.h;
+    this.R = m * lerp(0.14, 0.26, ev.intensity);
+    this.slots = pool.take(Math.round(lerp(150, 300, ev.intensity) * (s.reduced ? 0.5 : 1)));
+    const n = this.slots.length;
+    this.ang = new Float32Array(n); this.ring = new Uint8Array(n); this.ph = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      this.ring[i] = i % this.rings;
+      this.ang[i] = r() * TAU;
+      this.ph[i] = r() * TAU;
+      const p = pool.ps[this.slots[i]];
+      p.tint = samplePalette(this.palette, lerp(0.55, 0.95, r()));
+      p.scaleX = p.scaleY = lerp(0.18, 0.32, r());
+      p.alpha = 0;
+    }
+    this.core = halo(glow, halos, this.palette[2], this.R * 1.2, this.cx, this.cy);
+  }
+
+  update(dt: number, s: Stage) {
+    this.age += dt;
+    for (let i = 0; i < this.slots.length; i++) {
+      const p = this.pool.ps[this.slots[i]];
+      const k = (this.age - this.ring[i] * this.interval) / this.ringLife;
+      if (k <= 0 || k >= 1) { p.alpha = 0; continue; }
+      const a = this.ang[i];
+      const wobble = 1 + 0.08 * s.noise(Math.cos(a) * 1.5, Math.sin(a) * 1.5, this.age * 0.4 + this.ring[i]);
+      const rad = this.R * easeOutCubic(k) * wobble;
+      p.x = this.cx + Math.cos(a) * rad;
+      p.y = this.cy + Math.sin(a) * rad;
+      p.alpha = Math.sin(Math.PI * k) ** 1.5 * this.bright * (0.75 + 0.25 * Math.sin(this.age * 2 + this.ph[i]));
+    }
+    // The heart glows softly with each beat.
+    const beat = (this.age % this.interval) / this.interval;
+    const beating = this.age < (this.rings - 1) * this.interval + this.interval;
+    this.core.alpha = this.envelope(0.8) * this.bright * (0.25 + (beating ? 0.2 * Math.exp(-beat * 4) : 0));
+  }
+
+  dispose() {
+    this.pool.release(this.slots);
+    this.core.destroy();
+  }
+}
+
+/**
+ * Scatter: a restless burst. Motes fly apart, tumble in strong turbulence,
+ * then lose their energy and are carried off. For high-energy unpleasant feelings.
+ */
+export class Scatter extends Effect {
+  readonly life: number;
+  private slots: number[];
+  private vx: Float32Array; private vy: Float32Array; private ph: Float32Array;
+  private core: Sprite;
+  private zoff: number;
+
+  constructor(ev: VisualEvent, pool: ParticlePool, halos: Container, glow: Texture, s: Stage) {
+    super(ev, pool, halos);
+    const r = this.rand;
+    this.life = lerp(13, 8, ev.arousal);
+    this.zoff = r() * 100;
+    const m = Math.min(s.w, s.h);
+    const cx = lerp(0.2, 0.8, r()) * s.w;
+    const cy = lerp(0.2, 0.8, r()) * s.h;
+    this.slots = pool.take(Math.round(lerp(140, 320, ev.intensity) * (s.reduced ? 0.5 : 1)));
+    const n = this.slots.length;
+    this.vx = new Float32Array(n); this.vy = new Float32Array(n); this.ph = new Float32Array(n);
+    const burst = m * lerp(0.15, 0.4, ev.arousal) * lerp(0.7, 1.1, ev.intensity);
+    for (let i = 0; i < n; i++) {
+      const a = r() * TAU;
+      const v = burst * Math.sqrt(r());
+      this.vx[i] = Math.cos(a) * v;
+      this.vy[i] = Math.sin(a) * v;
+      this.ph[i] = r() * TAU;
+      const p = pool.ps[this.slots[i]];
+      p.x = cx + Math.cos(a) * 6;
+      p.y = cy + Math.sin(a) * 6;
+      p.tint = samplePalette(this.palette, lerp(0.25, 0.9, r()));
+      p.scaleX = p.scaleY = lerp(0.14, 0.3, r());
+    }
+    this.core = halo(glow, halos, this.palette[2], m * 0.25, cx, cy);
+  }
+
+  update(dt: number, s: Stage) {
+    this.age += dt;
+    const env = this.envelope(0.5) * this.bright;
+    const drag = Math.exp(-1.6 * dt);
+    const turb = 60 * this.ev.arousal;
+    for (let i = 0; i < this.slots.length; i++) {
+      const p = this.pool.ps[this.slots[i]];
+      const fa = s.noise(p.x * 0.004, p.y * 0.004, this.zoff + this.age * 0.5) * TAU * 2;
+      this.vx[i] = this.vx[i] * drag + Math.cos(fa) * turb * dt;
+      this.vy[i] = this.vy[i] * drag + Math.sin(fa) * turb * dt;
+      p.x += this.vx[i] * dt;
+      p.y += this.vy[i] * dt;
+      p.alpha = env * 0.85 * (0.7 + 0.3 * Math.sin(this.age * 5 + this.ph[i]));
+    }
+    this.core.alpha = env * 0.4 * (1 - smooth(this.age / 3));
+  }
+
+  dispose() {
+    this.pool.release(this.slots);
+    this.core.destroy();
+  }
+}

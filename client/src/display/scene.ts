@@ -1,7 +1,8 @@
 import { Application, Container, Sprite, Text } from "pixi.js";
 import type { VisualEvent } from "@lc/shared";
 import { Ambient } from "./ambient";
-import { Bloom, Effect, Flow, ParticlePool, type Stage } from "./effects";
+import { Bloom, Drift, Effect, Flow, ParticlePool, Pulse, Scatter, type Stage } from "./effects";
+import { paletteFor } from "./palette";
 import { createNoise3D, mulberry32 } from "./noise";
 import { makeBackground, makeGlow, makeSpark } from "./textures";
 
@@ -26,6 +27,10 @@ export class LivingScene {
   private glow = makeGlow();
   private seen = new Set<string>();
   private fps?: Text;
+  private reduced = false;
+  /** Recent feelings for the tint memory: color, weight, time. */
+  private memory: { color: number; weight: number; at: number }[] = [];
+  private nextMoodAt = 0;
 
   async mount(host: HTMLElement, opts: { reduced: boolean; debug: boolean }) {
     await this.app.init({
@@ -38,6 +43,7 @@ export class LivingScene {
     });
     host.appendChild(this.app.canvas);
 
+    this.reduced = opts.reduced;
     const { width: w, height: h } = this.app.screen;
     this.stageInfo = { w, h, t: 0, noise: createNoise3D(mulberry32(1234)), reduced: opts.reduced };
 
@@ -74,24 +80,54 @@ export class LivingScene {
     if (this.seen.size > 500) this.seen = new Set([...this.seen].slice(-200));
 
     const age = (Date.now() - ev.createdAt) / 1000;
-    if (age > 20) return; // already faded; Day 4 applies its tint to the ambient memory instead
+    this.remember(ev);
+    if (age > 20) return; // already faded on other screens: it only colors the memory
     if (this.pool.available < 60) return; // over budget: let the room breathe
 
     const s = this.stageInfo;
-    // Day 3 ships bloom and flow; the other motions borrow the closest one until Day 4.
-    const effect =
-      ev.motion === "flow" || ev.motion === "drift"
-        ? new Flow(ev, this.pool, this.halos, this.glow, s)
-        : new Bloom(ev, this.pool, this.halos, this.glow, s);
-    if (age > 0.5) effect.age = Math.min(age, effect.life - 0.1);
+    const Kind = { bloom: Bloom, flow: Flow, drift: Drift, pulse: Pulse, scatter: Scatter }[ev.motion];
+    const effect = new Kind(ev, this.pool, this.halos, this.glow, s);
+    if (age > effect.life) return effect.dispose();
+    // Snapshot after a reconnect: fast-forward so it picks up where the other screens are.
+    while (effect.age < age - 0.1) effect.update(0.1, s);
     this.effects.push(effect);
+  }
+
+  /**
+   * Tint memory: every feeling leaves a trace in the ambient water that fades
+   * with a ~4 minute time constant, so the canvas slowly reflects the room's mood.
+   */
+  private remember(ev: VisualEvent) {
+    this.memory.push({ color: paletteFor(ev.core, ev.secondary)[2], weight: 0.4 + ev.intensity, at: ev.createdAt });
+    if (this.memory.length > 60) this.memory.shift();
+    this.nextMoodAt = 0;
+  }
+
+  private updateMood(now: number) {
+    let r = 0, g = 0, b = 0, total = 0;
+    for (const m of this.memory) {
+      const w = m.weight * Math.exp(-(now - m.at) / 240_000);
+      r += ((m.color >> 16) & 255) * w;
+      g += ((m.color >> 8) & 255) * w;
+      b += (m.color & 255) * w;
+      total += w;
+    }
+    if (total < 1e-3) return this.ambient.setMood(0, 0);
+    const color = (Math.round(r / total) << 16) | (Math.round(g / total) << 8) | Math.round(b / total);
+    this.ambient.setMood(color, Math.min(1, total / 4)); // ~4 fresh feelings tint the room fully
   }
 
   private update(dt: number) {
     const s = this.stageInfo;
     s.t += dt;
+    const now = Date.now();
+    if (now >= this.nextMoodAt) {
+      this.updateMood(now);
+      this.nextMoodAt = now + 2000;
+    }
     this.ambient.update(dt);
-    for (const e of this.effects) e.update(dt, s);
+    const edt = this.reduced ? dt * 0.6 : dt; // reduced motion: everything unfolds more slowly
+    for (const e of this.effects) e.update(edt, s);
     if (this.effects.some((e) => e.done)) {
       this.effects = this.effects.filter((e) => (e.done ? (e.dispose(), false) : true));
     }
