@@ -9,37 +9,64 @@ import {
 } from "@lc/shared";
 import { NEUTRAL, type FeelingAnalyzer } from "./analyzer.js";
 import type { EventSink, RingBuffer } from "./events.js";
+import { checkSafety } from "./safety.js";
 
 export interface PipelineDeps {
   analyzer: FeelingAnalyzer;
   history: RingBuffer<VisualEvent>;
   sinks: EventSink[];
+  limit: (ip: string, clientId: string | undefined) => boolean;
   log?: (entry: Record<string, unknown>) => void;
 }
 
-/** Returns an HTTP status and body. Never logs raw text. */
-export async function handleFeeling(
-  body: unknown,
-  deps: PipelineDeps,
-): Promise<{ status: number; body: FeelingResponse }> {
-  const log = deps.log ?? ((e) => console.log(JSON.stringify(e)));
-  const input = FeelingInputSchema.safeParse(body);
-  if (!input.success) {
-    log({ at: Date.now(), outcome: "invalid" });
-    return { status: 400, body: { status: "rejected", reason: "invalid", message: "Write a few words, up to 140 characters." } };
-  }
+/** A soft, warm bloom for someone who may be struggling, so they aren't singled out. */
+export const CARE: FeelingAnalysis = {
+  core: "love",
+  secondary: "tenderness",
+  valence: 0.6,
+  arousal: 0.3,
+  motion: "bloom",
+  intensity: 0.5,
+};
 
+type Result = { status: number; body: FeelingResponse };
+const reject = (status: number, reason: Extract<FeelingResponse, { status: "rejected" }>["reason"], message: string): Result => ({
+  status,
+  body: { status: "rejected", reason, message },
+});
+
+/** validate → rate limit → safety → analyze → broadcast. Never logs raw text. */
+export async function handleFeeling(body: unknown, ip: string, deps: PipelineDeps): Promise<Result> {
+  const log = deps.log ?? ((e) => console.log(JSON.stringify(e)));
+  const at = Date.now();
   try {
-    const analysis = await analyzeSafely(deps.analyzer, input.data.text);
+    const input = FeelingInputSchema.safeParse(body);
+    if (!input.success) {
+      log({ at, outcome: "invalid" });
+      return reject(400, "invalid", "Write a few words, up to 140 characters.");
+    }
+    if (!deps.limit(ip, input.data.clientId)) {
+      log({ at, outcome: "rate_limited" });
+      return reject(429, "rate_limited", "Take a breath. You can add another feeling in a few seconds.");
+    }
+
+    const safety = checkSafety(input.data.text);
+    if (safety === "blocked") {
+      log({ at, outcome: "blocked" });
+      return reject(422, "rephrase", "Try putting it another way.");
+    }
+
+    const analysis = safety === "crisis" ? CARE : await analyzeSafely(deps.analyzer, input.data.text);
     const event: VisualEvent = {
       ...analysis,
+      feeling: undefined, // the matched word stays on the server
       id: randomUUID(),
       seed: Math.floor(Math.random() * 2 ** 31),
-      createdAt: Date.now(),
+      createdAt: at,
     };
     deps.history.push(event);
     for (const sink of deps.sinks) sink.publish(event);
-    log({ at: event.createdAt, outcome: "accepted", core: event.core, secondary: event.secondary });
+    log({ at, outcome: safety === "crisis" ? "accepted_care" : "accepted", core: event.core, secondary: event.secondary });
     return {
       status: 200,
       body: {
@@ -47,12 +74,13 @@ export async function handleFeeling(
         eventId: event.id,
         emotion: { core: event.core, secondary: event.secondary },
         paletteId: paletteId(event),
+        ...(safety === "crisis" ? { support: "crisis" as const } : {}),
       },
     };
   } catch {
     // Fail closed: nothing broadcast.
-    log({ at: Date.now(), outcome: "error" });
-    return { status: 503, body: { status: "rejected", reason: "resting", message: "The canvas is resting. Try again in a moment." } };
+    log({ at, outcome: "error" });
+    return reject(503, "resting", "The canvas is resting. Try again in a moment.");
   }
 }
 

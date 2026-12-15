@@ -5,7 +5,8 @@ import path from "node:path";
 import express from "express";
 import { WebSocketServer } from "ws";
 import { WS_PATH, type VisualEvent } from "@lc/shared";
-import { HashAnalyzer } from "./analyzer.js";
+import { LexiconAnalyzer } from "./lexicon.js";
+import { createSubmissionLimiter } from "./rateLimit.js";
 import { RingBuffer, WebSocketSink } from "./events.js";
 import { handleFeeling } from "./pipeline.js";
 
@@ -17,14 +18,14 @@ app.use(express.json({ limit: "2kb" }));
 const server = createServer(app);
 const wss = new WebSocketServer({ server, path: WS_PATH });
 const history = new RingBuffer<VisualEvent>(50);
-const deps = { analyzer: new HashAnalyzer(), history, sinks: [new WebSocketSink(wss, history)] };
+const deps = { analyzer: new LexiconAnalyzer(), history, limit: createSubmissionLimiter(), sinks: [new WebSocketSink(wss, history)] };
 
 app.get("/health", (_req, res) => {
   res.json({ ok: true, displays: wss.clients.size, events: history.toArray().length });
 });
 
 app.post("/api/feelings", async (req, res) => {
-  const { status, body } = await handleFeeling(req.body, deps);
+  const { status, body } = await handleFeeling(req.body, req.ip ?? "unknown", deps);
   res.status(status).json(body);
 });
 
