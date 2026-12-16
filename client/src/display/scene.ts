@@ -2,7 +2,7 @@ import { Application, Container, Sprite, Text } from "pixi.js";
 import type { VisualEvent } from "@lc/shared";
 import { Ambient } from "./ambient";
 import { Bloom, Drift, Effect, Flow, ParticlePool, Pulse, Scatter, type Stage } from "./effects";
-import { paletteFor } from "./palette";
+import { paletteForEvent } from "./palette";
 import { EmojiBurst } from "./emoji";
 import { createNoise3D, mulberry32 } from "./noise";
 import { makeBackground, makeGlow, makeSpark } from "./textures";
@@ -92,9 +92,10 @@ export class LivingScene {
     const s = this.stageInfo;
     const Kind = { bloom: Bloom, flow: Flow, drift: Drift, pulse: Pulse, scatter: Scatter }[ev.motion];
     const effect = new Kind(ev, this.pool, this.halos, this.glow, s);
+    effect.initBlend(Math.min(s.w, s.h));
     if (age > effect.life) return effect.dispose();
     // Snapshot after a reconnect: fast-forward so it picks up where the other screens are.
-    while (effect.age < age - 0.1) effect.update(0.1, s);
+    while (effect.age < age - 0.1) effect.step(0.1, s);
     this.effects.push(effect);
     if (this.emoji && age < 2 && this.bursts.length < 12) {
       this.bursts.push(new EmojiBurst(ev, effect.origin, this.emojiLayer, Math.min(s.w, s.h), this.reduced));
@@ -106,7 +107,7 @@ export class LivingScene {
    * with a ~4 minute time constant, so the canvas slowly reflects the room's mood.
    */
   private remember(ev: VisualEvent) {
-    this.memory.push({ color: paletteFor(ev.core, ev.secondary)[2], weight: 0.4 + ev.intensity, at: ev.createdAt });
+    this.memory.push({ color: paletteForEvent(ev)[2], weight: 0.4 + ev.intensity, at: ev.createdAt });
     if (this.memory.length > 60) this.memory.shift();
     this.nextMoodAt = 0;
   }
@@ -135,7 +136,7 @@ export class LivingScene {
     }
     this.ambient.update(dt);
     const edt = this.reduced ? dt * 0.6 : dt; // reduced motion: everything unfolds more slowly
-    for (const e of this.effects) e.update(edt, s);
+    for (const e of this.effects) e.step(edt, s);
     for (const b of this.bursts) b.update(edt);
     if (this.bursts.some((b) => b.done)) {
       this.bursts = this.bursts.filter((b) => (b.done ? (b.dispose(), false) : true));

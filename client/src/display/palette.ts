@@ -81,3 +81,82 @@ export function samplePalette(p: Palette, t: number): number {
   const i = Math.floor(x);
   return lerpColor(p[i], p[i + 1], x - i);
 }
+
+// ---------------------------------------------------------------------------
+// Blends. Two palettes are mixed stop by stop in OKLCH (perceptual lightness,
+// chroma, hue), so e.g. joy-green + fear-coral passes through warm gold
+// instead of the muddy grey-brown a raw RGB mix gives.
+
+type Oklch = [L: number, C: number, h: number];
+
+const toLinear = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const toGamma = (c: number) => (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055);
+
+export function hexToOklch(hex: number): Oklch {
+  const r = toLinear(((hex >> 16) & 255) / 255);
+  const g = toLinear(((hex >> 8) & 255) / 255);
+  const b = toLinear((hex & 255) / 255);
+  const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+  const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+  const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+  const L = 0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s;
+  const A = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+  const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+  return [L, Math.hypot(A, B), (Math.atan2(B, A) * 180) / Math.PI];
+}
+
+function oklchToRgb([L, C, h]: Oklch): [number, number, number] {
+  const a = C * Math.cos((h * Math.PI) / 180);
+  const b = C * Math.sin((h * Math.PI) / 180);
+  const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3;
+  const m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3;
+  const s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
+  return [
+    toGamma(4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s),
+    toGamma(-1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s),
+    toGamma(-0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s),
+  ];
+}
+
+/** OKLCH → 0xRRGGBB, reducing chroma until the color fits in sRGB (keeps hue and lightness). */
+export function oklchToHex(c: Oklch): number {
+  let [L, C, h] = c;
+  const inGamut = (rgb: number[]) => rgb.every((v) => v >= -1e-4 && v <= 1 + 1e-4);
+  let rgb = oklchToRgb([L, C, h]);
+  if (!inGamut(rgb)) {
+    let lo = 0, hi = C;
+    for (let i = 0; i < 16; i++) {
+      const mid = (lo + hi) / 2;
+      if (inGamut(oklchToRgb([L, mid, h]))) lo = mid; else hi = mid;
+    }
+    rgb = oklchToRgb([L, lo, h]);
+  }
+  const to8 = (v: number) => Math.round(255 * Math.min(1, Math.max(0, v)));
+  return (to8(rgb[0]) << 16) | (to8(rgb[1]) << 8) | to8(rgb[2]);
+}
+
+export function mixOklch(a: number, b: number, t: number): number {
+  if (t <= 0) return a;
+  if (t >= 1) return b;
+  const [La, Ca, ha] = hexToOklch(a);
+  const [Lb, Cb, hb] = hexToOklch(b);
+  let dh = hb - ha;
+  if (dh > 180) dh -= 360;
+  else if (dh < -180) dh += 360; // shortest way round the hue circle
+  return oklchToHex([La + (Lb - La) * t, Ca + (Cb - Ca) * t, ha + dh * t]);
+}
+
+export function mixPalettes(a: Palette, b: Palette, t: number): Palette {
+  return a.map((c, i) => mixOklch(c, b[i], t)) as unknown as Palette;
+}
+
+/** The event's palette: the dominant family, pulled toward the blend family by its weight. */
+export function paletteForEvent(ev: {
+  core: CoreEmotion;
+  secondary: SecondaryEmotion;
+  blend?: { core: CoreEmotion; secondary: SecondaryEmotion; weight: number };
+}): Palette {
+  const base = paletteFor(ev.core, ev.secondary);
+  if (!ev.blend) return base;
+  return mixPalettes(base, paletteFor(ev.blend.core, ev.blend.secondary), ev.blend.weight);
+}

@@ -94,7 +94,11 @@ export class EmojiBurst {
     const px = Math.max(3, Math.round(minDim * 0.006)); // screen pixels per art pixel
     const speed = minDim * (0.14 + 0.12 * ev.arousal) * (reduced ? 0.5 : 1);
     for (let i = 0; i < n; i++) {
-      const s = new Sprite(iconTexture(set[i % set.length], `${ev.core}.${ev.secondary}`, palette));
+      // With a blend, the last icon comes from the blend's family, in the blend's colors.
+      const fromBlend = ev.blend && i === n - 1;
+      const s = fromBlend
+        ? new Sprite(iconTexture((BY_SECONDARY[ev.blend!.secondary] ?? BY_CORE[ev.blend!.core])[0], `${ev.blend!.core}.${ev.blend!.secondary}`, paletteFor(ev.blend!.core, ev.blend!.secondary)))
+        : new Sprite(iconTexture(set[i % set.length], `${ev.core}.${ev.secondary}`, palette));
       s.anchor.set(0.5);
       s.position.set(origin.x, origin.y);
       s.alpha = 0;

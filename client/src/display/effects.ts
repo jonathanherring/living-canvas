@@ -1,7 +1,7 @@
 import { Container, Particle, ParticleContainer, Sprite, type Texture } from "pixi.js";
 import type { VisualEvent } from "@lc/shared";
 import { mulberry32 } from "./noise";
-import { paletteFor, samplePalette, type Palette } from "./palette";
+import { paletteFor, paletteForEvent, samplePalette, type Palette } from "./palette";
 
 type Noise = (x: number, y: number, z: number) => number;
 const TAU = Math.PI * 2;
@@ -58,8 +58,59 @@ export abstract class Effect {
 
   constructor(protected readonly ev: VisualEvent, protected readonly pool: ParticlePool, protected readonly halos: Container) {
     this.rand = mulberry32(ev.seed);
-    this.palette = paletteFor(ev.core, ev.secondary);
+    this.palette = paletteForEvent(ev); // blended in OKLCH when the event has a blend
     this.bright = lerp(0.6, 1, (ev.valence + 1) / 2);
+  }
+
+  /** Pool slots this effect borrowed. */
+  protected slots: number[] = [];
+  /** Effects that recompute positions from scratch each frame (vs. integrating velocity). */
+  protected absolute = true;
+
+  // --- Blend: a share of the motes (= blend weight) wear the pure blend color and drift away.
+  private blendIdx: number[] = [];
+  private blendTint = new Uint32Array(0);
+  private blendDir = new Float32Array(0);
+  private blendSpeed = new Float32Array(0);
+  private blendDist = new Float32Array(0);
+
+  /** Call once after construction. Without a blend, nothing changes. */
+  initBlend(minDim: number) {
+    const b = this.ev.blend;
+    if (!b || this.slots.length === 0) return;
+    const bp = paletteFor(b.core, b.secondary);
+    const n = Math.max(1, Math.round(this.slots.length * b.weight));
+    const r = mulberry32(this.ev.seed ^ 0xb1e4d);
+    this.blendIdx = Array.from({ length: n }, (_, j) => Math.floor((j * this.slots.length) / n));
+    this.blendTint = new Uint32Array(n);
+    this.blendDir = new Float32Array(n);
+    this.blendSpeed = new Float32Array(n);
+    this.blendDist = new Float32Array(n);
+    for (let j = 0; j < n; j++) {
+      this.blendTint[j] = samplePalette(bp, lerp(0.55, 0.95, r()));
+      this.blendDir[j] = r() * TAU;
+      this.blendSpeed[j] = minDim * lerp(0.025, 0.07, r());
+      const p = this.pool.ps[this.slots[this.blendIdx[j]]];
+      p.tint = this.blendTint[j];
+      p.scaleX *= 1.2; // a touch larger so the second color reads from across the room
+      p.scaleY *= 1.2;
+    }
+  }
+
+  /** One frame: the effect's own motion, then the blend motes peel away from it. */
+  step(dt: number, s: Stage) {
+    this.update(dt, s);
+    if (this.blendIdx.length === 0) return;
+    const loosen = smooth((this.age - this.life * 0.2) / (this.life * 0.45));
+    for (let j = 0; j < this.blendIdx.length; j++) {
+      const p = this.pool.ps[this.slots[this.blendIdx[j]]];
+      const v = this.blendSpeed[j] * loosen * dt;
+      this.blendDist[j] += v;
+      const d = this.absolute ? this.blendDist[j] : v; // absolute effects reset positions every frame
+      p.x += Math.cos(this.blendDir[j]) * d;
+      p.y += Math.sin(this.blendDir[j]) * d;
+      p.tint = this.blendTint[j]; // effects that re-tint per frame (flow) would otherwise overwrite it
+    }
   }
   /** Where the effect is born; extras like emoji bursts start here. */
   origin = { x: 0, y: 0 };
@@ -78,7 +129,6 @@ export abstract class Effect {
  */
 export class Bloom extends Effect {
   readonly life: number;
-  private slots: number[];
   private cx: number;
   private cy: number;
   private R: number;
@@ -177,7 +227,7 @@ export class Bloom extends Effect {
  */
 export class Flow extends Effect {
   readonly life: number;
-  private slots: number[];
+  protected override absolute = false;
   private born: Float32Array; // time each mote was shed (-1 = not yet)
   private vx: Float32Array; private vy: Float32Array; private ph: Float32Array;
   private hx: number; private hy: number; private heading: number;
@@ -290,7 +340,6 @@ function halo(glow: Texture, halos: Container, tint: number, diameter: number, x
  */
 export class Drift extends Effect {
   readonly life: number;
-  private slots: number[];
   private cx: number; private cy: number; private R: number;
   private ox: Float32Array; private oy: Float32Array; private ph: Float32Array;
   private core: Sprite;
@@ -353,7 +402,6 @@ export class Drift extends Effect {
  */
 export class Pulse extends Effect {
   readonly life: number;
-  private slots: number[];
   private rings: number; private interval: number; private ringLife: number;
   private cx: number; private cy: number; private R: number;
   private ang: Float32Array; private ring: Uint8Array; private ph: Float32Array;
@@ -417,7 +465,7 @@ export class Pulse extends Effect {
  */
 export class Scatter extends Effect {
   readonly life: number;
-  private slots: number[];
+  protected override absolute = false;
   private vx: Float32Array; private vy: Float32Array; private ph: Float32Array;
   private core: Sprite;
   private zoff: number;
