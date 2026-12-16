@@ -61,7 +61,9 @@ The display never shows text, so the public-display risk is low by design. The r
 - **Slurs and abuse:** quietly rejected with "Try putting it another way". Nothing is broadcast.
 - **Never log raw text.** Only outcome, emotion and timestamp.
 - **Fail closed:** if anything in the pipeline throws, nothing is broadcast and the visitor sees "The canvas is resting".
-- **Rate limits:** 3 submissions at once, then 1 per 10 s per device, with a looser per-IP cap so a whole room on one Wi-Fi still works.
+- **Rate limits:** 3 submissions at once, then 1 per 10 s per device, with a looser per-IP cap so a whole room on one Wi-Fi still works, and a whole-room cap of about 2 feelings a second so a flood can't swamp the canvas.
+- **Origin checks:** the API and the display socket only accept requests from the canvas's own origin (plus `PUBLIC_URL` / `ALLOWED_ORIGINS`), so other sites can't drive it through visitors' browsers.
+- **Connection caps:** visitors never hold a socket, only displays do: at most 50 in total and 4 per IP (`MAX_DISPLAYS`, `MAX_DISPLAYS_PER_IP`). Display sockets are receive-only; one that sends anything is closed.
 
 ## Run it
 

@@ -25,8 +25,8 @@ export class WebSocketSink implements EventSink {
   ) {
     wss.on("connection", (socket) => {
       send(socket, { type: "snapshot", events: history.toArray() });
-      // Displays only receive. Ignore anything they send.
-      socket.on("message", () => {});
+      // Displays only receive. A socket that sends anything is not a display: close it.
+      socket.on("message", () => socket.close(1008, "receive only"));
     });
 
     // Heartbeat so dead connections (sleeping laptops, proxies) get cleaned up.

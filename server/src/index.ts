@@ -7,7 +7,8 @@ import express from "express";
 import { WebSocketServer } from "ws";
 import { WS_PATH, type VisualEvent } from "@lc/shared";
 import { LexiconAnalyzer } from "./lexicon.js";
-import { createSubmissionLimiter } from "./rateLimit.js";
+import { RateLimiter, createSubmissionLimiter } from "./rateLimit.js";
+import { DisplayGate, clientIp, createOriginCheck } from "./guard.js";
 import { RingBuffer, WebSocketSink } from "./events.js";
 import { handleFeeling } from "./pipeline.js";
 
@@ -17,9 +18,36 @@ app.set("trust proxy", 1); // real client IP behind Render/Fly/Railway proxies
 app.use(express.json({ limit: "2kb" }));
 
 const server = createServer(app);
-const wss = new WebSocketServer({ server, path: WS_PATH });
+const originOk = createOriginCheck();
+const gate = new DisplayGate(Number(process.env.MAX_DISPLAYS ?? 50), Number(process.env.MAX_DISPLAYS_PER_IP ?? 4));
+const wss = new WebSocketServer({
+  server,
+  path: WS_PATH,
+  maxPayload: 256, // displays never send; anything bigger than a ping is abuse
+  verifyClient: ({ req }, done) => {
+    if (!originOk(req.headers.origin, req.headers.host)) return done(false, 403, "Forbidden");
+    const ip = clientIp(req);
+    if (!gate.admit(ip)) return done(false, 429, "Too many displays");
+    (req as { lcIp?: string }).lcIp = ip;
+    done(true);
+  },
+});
+wss.on("connection", (socket, req) => {
+  const ip = (req as { lcIp?: string }).lcIp ?? clientIp(req);
+  socket.once("close", () => gate.release(ip));
+});
+
+// Whole-room cap on top of the per-device and per-IP limits: even a flood from many
+// devices can't push more than ~2 feelings a second (burst 20) onto the canvas.
+const roomLimit = new RateLimiter(20, 500);
+const deviceLimit = createSubmissionLimiter();
 const history = new RingBuffer<VisualEvent>(50);
-const deps = { analyzer: new LexiconAnalyzer(), history, limit: createSubmissionLimiter(), sinks: [new WebSocketSink(wss, history)] };
+const deps = {
+  analyzer: new LexiconAnalyzer(),
+  history,
+  limit: (ip: string, clientId: string | undefined) => deviceLimit(ip, clientId) && roomLimit.take("room"),
+  sinks: [new WebSocketSink(wss, history)],
+};
 
 app.get("/health", (_req, res) => {
   res.json({ ok: true, displays: wss.clients.size, events: history.toArray().length });
@@ -35,6 +63,10 @@ app.get("/api/config", (_req, res) => {
 });
 
 app.post("/api/feelings", async (req, res) => {
+  if (!originOk(req.headers.origin, req.headers.host)) {
+    res.status(403).json({ status: "rejected", reason: "invalid", message: "Open the canvas page to share a feeling." });
+    return;
+  }
   const { status, body } = await handleFeeling(req.body, req.ip ?? "unknown", deps);
   res.status(status).json(body);
 });
