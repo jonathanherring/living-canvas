@@ -19,7 +19,7 @@ app.use(express.json({ limit: "2kb" }));
 
 const server = createServer(app);
 const originOk = createOriginCheck();
-const gate = new DisplayGate(Number(process.env.MAX_DISPLAYS ?? 50), Number(process.env.MAX_DISPLAYS_PER_IP ?? 4));
+const gate = new DisplayGate(Number(process.env.MAX_DISPLAYS ?? 20), Number(process.env.MAX_DISPLAYS_PER_IP ?? 4));
 const wss = new WebSocketServer({
   server,
   path: WS_PATH,
