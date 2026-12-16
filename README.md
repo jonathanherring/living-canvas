@@ -98,7 +98,9 @@ Runs both analyzers over 48 hand-labelled answers in `server/src/analyzers/eval/
 | Analyzer | Core | Blend | Notes |
 |---|---|---|---|
 | Lexicon | 69% (33/48) | 96% (25/26) | Misses metaphors, sarcasm and slang it has no words for |
-| LLM | not yet run | not yet run | Run the eval with a key to fill this in |
+| LLM (claude-haiku-5-5, effort low) | 100% (48/48) | 92% (24/26) | p50 626 ms, p90 1,270 ms; 2 of 48 over 1.5 s would fall back |
+
+The first request after a server start can exceed the timeout while the connection warms up; send one test feeling before visitors arrive.
 
 ## Run it
 
