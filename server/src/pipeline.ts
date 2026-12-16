@@ -27,6 +27,7 @@ export const CARE: FeelingAnalysis = {
   arousal: 0.3,
   motion: "bloom",
   intensity: 0.5,
+  source: "lexicon", // safety overrides the analyzer; logged as accepted_care
 };
 
 type Result = { status: number; body: FeelingResponse };
@@ -66,7 +67,7 @@ export async function handleFeeling(body: unknown, ip: string, deps: PipelineDep
     };
     deps.history.push(event);
     for (const sink of deps.sinks) sink.publish(event);
-    log({ at, outcome: safety === "crisis" ? "accepted_care" : "accepted", core: event.core, secondary: event.secondary });
+    log({ at, outcome: safety === "crisis" ? "accepted_care" : "accepted", source: event.source, core: event.core, blend: event.blend?.core });
     return {
       status: 200,
       body: {

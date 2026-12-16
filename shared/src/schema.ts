@@ -38,18 +38,47 @@ export const FeelingInputSchema = z.object({
 });
 export type FeelingInput = z.infer<typeof FeelingInputSchema>;
 
-export const FeelingAnalysisSchema = z
-  .object({
-    core: z.enum(CORE_EMOTIONS),
-    secondary: z.enum(SECONDARY_EMOTIONS),
-    feeling: z.string().max(40).optional(),
-    valence: z.number().min(-1).max(1),
-    arousal: z.number().min(0).max(1),
-    motion: z.enum(MOTIONS),
-    intensity: z.number().min(0).max(1),
-  })
-  .refine((a) => coreOf(a.secondary) === a.core, { message: "secondary does not belong to core" });
+/** Numbers out of range are clamped rather than rejected: a slightly-off model is still usable. */
+const clamped = (lo: number, hi: number) => z.number().transform((n) => Math.min(hi, Math.max(lo, n)));
+
+export const ANALYSIS_SOURCES = ["lexicon", "llm", "llm-fallback"] as const;
+export type AnalysisSource = (typeof ANALYSIS_SOURCES)[number];
+
+/** A second core emotion mixed in. The dominant core always weighs at least 0.5. */
+export const BlendSchema = z.object({
+  core: z.enum(CORE_EMOTIONS),
+  secondary: z.enum(SECONDARY_EMOTIONS),
+  weight: clamped(0.15, 0.5),
+});
+
+/** Field shapes only (no cross-field rules). Also the basis for the LLM's output schema. */
+export const FeelingAnalysisShape = z.object({
+  core: z.enum(CORE_EMOTIONS),
+  secondary: z.enum(SECONDARY_EMOTIONS),
+  blend: BlendSchema.optional(),
+  feeling: z.string().max(40).optional(),
+  valence: clamped(-1, 1),
+  arousal: clamped(0, 1),
+  motion: z.enum(MOTIONS),
+  intensity: clamped(0, 1),
+  source: z.enum(ANALYSIS_SOURCES),
+});
+
+/**
+ * The analyzer contract. Enums must be exact and pairings must hold, using the
+ * wheel taxonomy above as the single source of truth; a failure here sends the
+ * pipeline to its fallback.
+ */
+export const FeelingAnalysisSchema = FeelingAnalysisShape.superRefine((a, ctx) => {
+  if (coreOf(a.secondary) !== a.core) ctx.addIssue({ code: "custom", path: ["secondary"], message: "secondary does not belong to core" });
+  if (a.blend) {
+    if (a.blend.core === a.core) ctx.addIssue({ code: "custom", path: ["blend", "core"], message: "blend core must differ from the dominant core" });
+    if (coreOf(a.blend.secondary) !== a.blend.core)
+      ctx.addIssue({ code: "custom", path: ["blend", "secondary"], message: "blend secondary does not belong to blend core" });
+  }
+});
 export type FeelingAnalysis = z.infer<typeof FeelingAnalysisSchema>;
+export type Blend = z.infer<typeof BlendSchema>;
 
 export interface VisualEvent extends FeelingAnalysis {
   id: string;

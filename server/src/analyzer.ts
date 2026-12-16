@@ -12,4 +12,5 @@ export const NEUTRAL: FeelingAnalysis = {
   arousal: 0.15,
   motion: "drift",
   intensity: 0.3,
+  source: "lexicon",
 };

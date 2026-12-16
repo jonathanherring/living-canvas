@@ -127,6 +127,7 @@ export function analyzeSync(text: string): FeelingAnalysis {
     arousal,
     motion: motionFor(entry.valence, arousal),
     intensity,
+    source: "lexicon",
   };
 }
 
