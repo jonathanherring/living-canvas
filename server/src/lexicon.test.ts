@@ -67,6 +67,29 @@ describe("LexiconAnalyzer", () => {
     expect(analyzeSync("thrilled").motion).toBe("bloom");
   });
 
+  describe("blends", () => {
+    it("two cores give a blend; the last word is dominant", () => {
+      const a = analyzeSync("excited but scared");
+      expect([a.core, a.blend?.core]).toEqual(["fear", "joy"]);
+      expect(a.blend?.weight).toBeCloseTo(0.4);
+      expect(FeelingAnalysisSchema.safeParse(a).success).toBe(true);
+    });
+    it("handles the acceptance sentence", () => {
+      const a = analyzeSync("I'm excited but terrified about tomorrow");
+      expect([a.core, a.blend?.core]).toEqual(["fear", "joy"]);
+    });
+    it("more matches for the second core raise its weight, capped at 0.5", () => {
+      expect(analyzeSync("happy and excited but anxious").blend?.weight).toBe(0.5);
+    });
+    it("a single-emotion sentence has no blend", () => {
+      expect(analyzeSync("so happy right now").blend).toBeUndefined();
+      expect(analyzeSync("happy and cheerful").blend).toBeUndefined(); // same core twice
+    });
+    it("mixes valence toward the blend", () => {
+      expect(analyzeSync("excited but scared").valence).toBeGreaterThan(analyzeSync("scared").valence);
+    });
+  });
+
   it("is deterministic", () => {
     expect(analyzeSync("anxious but hopeful")).toEqual(analyzeSync("anxious but hopeful"));
   });

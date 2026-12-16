@@ -107,25 +107,51 @@ export function analyzeSync(text: string): FeelingAnalysis {
   const matches = findMatches(tokens);
   const exclaim = Math.min(0.2, (text.match(/!/g)?.length ?? 0) * 0.1);
 
-  let pick: { entry: Entry; boost: number } | undefined;
+  // Resolve negation first: skip negated unpleasant words, turn negated pleasant ones into disappointment.
+  const picks: { entry: Entry; boost: number }[] = [];
   for (const m of matches) {
-    if (!m.negated) pick = m;
+    if (!m.negated) picks.push(m);
     else if (m.entry.valence > 0.3) {
-      pick = { entry: { word: m.entry.word, secondary: "disappointed", ...WHEEL.disappointed }, boost: -0.1 };
+      picks.push({ entry: { word: m.entry.word, secondary: "disappointed", ...WHEEL.disappointed }, boost: -0.1 });
     }
   }
+  const pick = picks.at(-1);
   if (!pick) return { ...NEUTRAL };
 
   const { entry, boost } = pick;
+  const core = coreOf(entry.secondary);
+
+  /*
+   * Blend rule: the last match is dominant (word order: "excited but scared" lands on scared).
+   * The most recent match from a *different* core becomes the blend, weighted by how many
+   * matches each core got: weight = n_blend / (n_dominant + n_blend + 0.5), clamped to 0.15..0.5.
+   * One word each gives 0.4; the extra 0.5 keeps the dominant core ahead on a tie.
+   * Valence and arousal mix toward the blend by the same weight.
+   */
+  const other = [...picks].reverse().find((p) => coreOf(p.entry.secondary) !== core);
+  let valence = entry.valence;
+  let baseArousal = entry.arousal;
+  let blend: FeelingAnalysis["blend"];
+  if (other) {
+    const blendCore = coreOf(other.entry.secondary);
+    const nDominant = picks.filter((p) => coreOf(p.entry.secondary) === core).length;
+    const nBlend = picks.filter((p) => coreOf(p.entry.secondary) === blendCore).length;
+    const weight = clamp(nBlend / (nDominant + nBlend + 0.5), 0.15, 0.5);
+    blend = { core: blendCore, secondary: other.entry.secondary, weight };
+    valence = valence * (1 - weight) + other.entry.valence * weight;
+    baseArousal = baseArousal * (1 - weight) + other.entry.arousal * weight;
+  }
+
   const intensity = clamp(0.55 + boost + exclaim + (matches.length > 1 ? 0.05 : 0), 0.15, 1);
-  const arousal = clamp(entry.arousal + boost * 0.5 + exclaim, 0, 1);
+  const arousal = clamp(baseArousal + boost * 0.5 + exclaim, 0, 1);
   return {
-    core: coreOf(entry.secondary),
+    core,
     secondary: entry.secondary,
+    ...(blend ? { blend } : {}),
     feeling: entry.word,
-    valence: entry.valence,
+    valence,
     arousal,
-    motion: motionFor(entry.valence, arousal),
+    motion: motionFor(valence, arousal),
     intensity,
     source: "lexicon",
   };
