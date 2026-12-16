@@ -6,7 +6,7 @@ import path from "node:path";
 import express from "express";
 import { WebSocketServer } from "ws";
 import { WS_PATH, type VisualEvent } from "@lc/shared";
-import { LexiconAnalyzer } from "./lexicon.js";
+import { createAnalyzer } from "./analyzers/config.js";
 import { RateLimiter, createSubmissionLimiter } from "./rateLimit.js";
 import { DisplayGate, clientIp, createOriginCheck } from "./guard.js";
 import { RingBuffer, WebSocketSink } from "./events.js";
@@ -42,8 +42,10 @@ wss.on("connection", (socket, req) => {
 const roomLimit = new RateLimiter(20, 500);
 const deviceLimit = createSubmissionLimiter();
 const history = new RingBuffer<VisualEvent>(50);
+const { analyzer, mode } = createAnalyzer();
+console.log(JSON.stringify({ at: Date.now(), analyzer: mode }));
 const deps = {
-  analyzer: new LexiconAnalyzer(),
+  analyzer,
   history,
   limit: (ip: string, clientId: string | undefined) => deviceLimit(ip, clientId) && roomLimit.take("room"),
   sinks: [new WebSocketSink(wss, history)],

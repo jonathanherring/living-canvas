@@ -1,7 +1,8 @@
 import type { FeelingAnalysis } from "@lc/shared";
 
 export interface FeelingAnalyzer {
-  analyze(text: string): Promise<FeelingAnalysis>;
+  /** `signal` lets a caller cancel slow work (the LLM analyzer honours it; the lexicon ignores it). */
+  analyze(text: string, signal?: AbortSignal): Promise<FeelingAnalysis>;
 }
 
 /** Neutral event used when analysis fails or nothing matches. */
