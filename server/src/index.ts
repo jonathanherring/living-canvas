@@ -12,6 +12,10 @@ import { DisplayGate, clientIp, createOriginCheck } from "./guard.js";
 import { RingBuffer, WebSocketSink } from "./events.js";
 import { handleFeeling } from "./pipeline.js";
 
+// Optional .env at the repo root (e.g. LLM settings). Real env vars win; Railway sets its own.
+const envFile = fileURLToPath(new URL("../../.env", import.meta.url));
+if (existsSync(envFile)) process.loadEnvFile(envFile);
+
 const PORT = Number(process.env.PORT ?? 3000);
 const app = express();
 app.set("trust proxy", 1); // real client IP behind Render/Fly/Railway proxies
