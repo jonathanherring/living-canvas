@@ -94,7 +94,7 @@ function keepAwake() {
 onMounted(async () => {
   const params = new URLSearchParams(location.search);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches || params.has("reduced");
-  // 8-bit emoji mode: ?emoji (or ?emoji=0) sets it, E toggles it, and the choice is remembered per screen.
+  // 8-bit emoji mode is on by default: ?emoji=0 / ?emoji sets it, E toggles it, and the choice is remembered per screen.
   const stored = (() => {
     try {
       return localStorage.getItem("lc-emoji");
@@ -102,7 +102,7 @@ onMounted(async () => {
       return null;
     }
   })();
-  scene.emoji = params.has("emoji") ? params.get("emoji") !== "0" : stored === "1";
+  scene.emoji = params.has("emoji") ? params.get("emoji") !== "0" : stored !== "0"; // on by default
   watchIdle();
   keepAwake();
   resolveVisitorUrl().then((u) => (visitorUrl.value = u));
