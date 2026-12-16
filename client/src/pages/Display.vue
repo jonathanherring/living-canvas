@@ -53,6 +53,14 @@ function watchIdle() {
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key === "f" || e.key === "F") toggleFullscreen();
+    if (e.key === "e" || e.key === "E") {
+      scene.emoji = !scene.emoji;
+      try {
+        localStorage.setItem("lc-emoji", scene.emoji ? "1" : "0");
+      } catch {
+        /* private mode */
+      }
+    }
   };
   addEventListener("mousemove", wake);
   addEventListener("keydown", onKey);
@@ -86,6 +94,15 @@ function keepAwake() {
 onMounted(async () => {
   const params = new URLSearchParams(location.search);
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches || params.has("reduced");
+  // 8-bit emoji mode: ?emoji (or ?emoji=0) sets it, E toggles it, and the choice is remembered per screen.
+  const stored = (() => {
+    try {
+      return localStorage.getItem("lc-emoji");
+    } catch {
+      return null;
+    }
+  })();
+  scene.emoji = params.has("emoji") ? params.get("emoji") !== "0" : stored === "1";
   watchIdle();
   keepAwake();
   resolveVisitorUrl().then((u) => (visitorUrl.value = u));

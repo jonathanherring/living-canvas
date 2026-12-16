@@ -75,7 +75,7 @@ npm run dev        # server :3000, Vite :5173 (also on your LAN)
 npm test           # analyzer, safety, rate limit and schema tests
 ```
 
-Open `http://localhost:5173/display` on the laptop and scan the QR code with a phone on the same Wi-Fi. Add `?debug` to the display URL for an fps counter, `?reduced` to preview reduced motion. Press `F` for full screen.
+Open `http://localhost:5173/display` on the laptop and scan the QR code with a phone on the same Wi-Fi. Add `?debug` to the display URL for an fps counter, `?reduced` to preview reduced motion. Press `F` for full screen. Press `E` (or add `?emoji`, `?emoji=0` to turn off) for the optional 8-bit mode: each feeling also pops out 4–5 original pixel-art icons that float up and fade; the choice is remembered per screen.
 
 Production: `npm run build && npm start` serves the built client and the API on `$PORT`. Set `PUBLIC_URL` if the visitor URL differs from the display's origin.
 

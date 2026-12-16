@@ -3,6 +3,7 @@ import type { VisualEvent } from "@lc/shared";
 import { Ambient } from "./ambient";
 import { Bloom, Drift, Effect, Flow, ParticlePool, Pulse, Scatter, type Stage } from "./effects";
 import { paletteFor } from "./palette";
+import { EmojiBurst } from "./emoji";
 import { createNoise3D, mulberry32 } from "./noise";
 import { makeBackground, makeGlow, makeSpark } from "./textures";
 
@@ -31,6 +32,10 @@ export class LivingScene {
   /** Recent feelings for the tint memory: color, weight, time. */
   private memory: { color: number; weight: number; at: number }[] = [];
   private nextMoodAt = 0;
+  /** Optional 8-bit emoji bursts (toggle with E or ?emoji). */
+  emoji = false;
+  private emojiLayer = new Container();
+  private bursts: EmojiBurst[] = [];
 
   async mount(host: HTMLElement, opts: { reduced: boolean; debug: boolean }) {
     await this.app.init({
@@ -50,7 +55,7 @@ export class LivingScene {
     this.bg = new Sprite(makeBackground());
     this.ambient = new Ambient(makeSpark(), this.glow, this.stageInfo.noise, w, h, opts.reduced);
     this.pool = new ParticlePool(makeSpark(), opts.reduced ? MAX_EVENT_PARTICLES / 2 : MAX_EVENT_PARTICLES);
-    this.app.stage.addChild(this.bg, this.ambient.view, this.memoryLayer, this.halos, this.pool.view);
+    this.app.stage.addChild(this.bg, this.ambient.view, this.memoryLayer, this.halos, this.pool.view, this.emojiLayer);
 
     if (opts.debug) {
       this.fps = new Text({ text: "", style: { fill: 0xffffff, fontSize: 14, fontFamily: "monospace" } });
@@ -91,6 +96,9 @@ export class LivingScene {
     // Snapshot after a reconnect: fast-forward so it picks up where the other screens are.
     while (effect.age < age - 0.1) effect.update(0.1, s);
     this.effects.push(effect);
+    if (this.emoji && age < 2 && this.bursts.length < 12) {
+      this.bursts.push(new EmojiBurst(ev, effect.origin, this.emojiLayer, Math.min(s.w, s.h), this.reduced));
+    }
   }
 
   /**
@@ -128,6 +136,10 @@ export class LivingScene {
     this.ambient.update(dt);
     const edt = this.reduced ? dt * 0.6 : dt; // reduced motion: everything unfolds more slowly
     for (const e of this.effects) e.update(edt, s);
+    for (const b of this.bursts) b.update(edt);
+    if (this.bursts.some((b) => b.done)) {
+      this.bursts = this.bursts.filter((b) => (b.done ? (b.dispose(), false) : true));
+    }
     if (this.effects.some((e) => e.done)) {
       this.effects = this.effects.filter((e) => (e.done ? (e.dispose(), false) : true));
     }

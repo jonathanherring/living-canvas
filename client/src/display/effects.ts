@@ -61,6 +61,8 @@ export abstract class Effect {
     this.palette = paletteFor(ev.core, ev.secondary);
     this.bright = lerp(0.6, 1, (ev.valence + 1) / 2);
   }
+  /** Where the effect is born; extras like emoji bursts start here. */
+  origin = { x: 0, y: 0 };
   get done() { return this.age >= this.life; }
   /** Fade in fast, breathe, fade out over the last third. */
   protected envelope(fadeIn = 1.2) {
@@ -97,6 +99,7 @@ export class Bloom extends Effect {
     const m = Math.min(s.w, s.h);
     this.cx = lerp(0.18, 0.82, r()) * s.w;
     this.cy = lerp(0.2, 0.8, r()) * s.h;
+    this.origin = { x: this.cx, y: this.cy };
     this.R = m * lerp(0.1, 0.22, intensity) * lerp(0.9, 1.15, r());
     this.rot = r() * TAU;
     this.spin = (r() < 0.5 ? -1 : 1) * lerp(0.02, 0.09, arousal);
@@ -195,6 +198,7 @@ export class Flow extends Effect {
     this.zoff = r() * 100;
     this.hx = lerp(0.15, 0.85, r()) * s.w;
     this.hy = lerp(0.15, 0.85, r()) * s.h;
+    this.origin = { x: this.hx, y: this.hy };
     // Head toward the middle so the current crosses the canvas.
     this.heading = Math.atan2(s.h / 2 - this.hy, s.w / 2 - this.hx) + (r() - 0.5) * 1.2;
 
@@ -300,6 +304,7 @@ export class Drift extends Effect {
     const m = Math.min(s.w, s.h);
     this.cx = lerp(0.2, 0.8, r()) * s.w;
     this.cy = lerp(0.2, 0.75, r()) * s.h;
+    this.origin = { x: this.cx, y: this.cy };
     this.R = m * lerp(0.1, 0.18, ev.intensity);
     this.slots = pool.take(Math.round(lerp(120, 260, ev.intensity) * (s.reduced ? 0.5 : 1)));
     const n = this.slots.length;
@@ -364,6 +369,7 @@ export class Pulse extends Effect {
     const m = Math.min(s.w, s.h);
     this.cx = lerp(0.2, 0.8, r()) * s.w;
     this.cy = lerp(0.2, 0.8, r()) * s.h;
+    this.origin = { x: this.cx, y: this.cy };
     this.R = m * lerp(0.14, 0.26, ev.intensity);
     this.slots = pool.take(Math.round(lerp(150, 300, ev.intensity) * (s.reduced ? 0.5 : 1)));
     const n = this.slots.length;
@@ -424,6 +430,7 @@ export class Scatter extends Effect {
     const m = Math.min(s.w, s.h);
     const cx = lerp(0.2, 0.8, r()) * s.w;
     const cy = lerp(0.2, 0.8, r()) * s.h;
+    this.origin = { x: cx, y: cy };
     this.slots = pool.take(Math.round(lerp(140, 320, ev.intensity) * (s.reduced ? 0.5 : 1)));
     const n = this.slots.length;
     this.vx = new Float32Array(n); this.vy = new Float32Array(n); this.ph = new Float32Array(n);
