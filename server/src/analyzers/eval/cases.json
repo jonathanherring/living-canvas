@@ -1,0 +1,59 @@
+{
+  "_note": "Hand-labelled expectations. blend: a core = an unordered two-core mix is expected; null = a single feeling is expected; absent = blend not scored. kind is for reading the table only.",
+  "cases": [
+    { "kind": "plain", "text": "I'm so happy right now", "core": "joy", "blend": null },
+    { "kind": "plain", "text": "Feeling hopeful about tomorrow", "core": "joy", "blend": null },
+    { "kind": "plain", "text": "I miss my grandmother", "core": "love", "blend": null },
+    { "kind": "plain", "text": "a little sad", "core": "sadness", "blend": null },
+    { "kind": "plain", "text": "amazed by the stars", "core": "surprise", "blend": null },
+    { "kind": "plain", "text": "anxious about work", "core": "fear", "blend": null },
+    { "kind": "plain", "text": "confused about everything", "core": "surprise", "blend": null },
+    { "kind": "plain", "text": "jealous of my friends", "core": "anger", "blend": null },
+    { "kind": "plain", "text": "moved by this place", "core": "surprise", "blend": null },
+    { "kind": "plain", "text": "nostalgic and a little homesick", "core": "love", "blend": null },
+    { "kind": "plain", "text": "honestly kind of terrified", "core": "fear", "blend": null },
+    { "kind": "plain", "text": "burned out", "core": "sadness" },
+
+    { "kind": "blend", "text": "I'm excited but terrified about tomorrow", "core": "joy", "blend": "fear" },
+    { "kind": "blend", "text": "excited but scared", "core": "joy", "blend": "fear" },
+    { "kind": "blend", "text": "anxious but hopeful", "core": "joy", "blend": "fear" },
+    { "kind": "blend", "text": "proud of her but sad she's leaving", "core": "joy", "blend": "sadness" },
+    { "kind": "blend", "text": "angry and hurt", "core": "anger", "blend": "sadness" },
+    { "kind": "blend", "text": "grateful but a little lonely", "core": "joy", "blend": "sadness" },
+    { "kind": "blend", "text": "nervous and excited for my wedding", "core": "joy", "blend": "fear" },
+    { "kind": "blend", "text": "shocked and furious", "core": "anger", "blend": "surprise" },
+    { "kind": "blend", "text": "in love and terrified of losing it", "core": "love", "blend": "fear" },
+
+    { "kind": "metaphor", "text": "walking on sunshine today", "core": "joy" },
+    { "kind": "metaphor", "text": "there's a fist clenched behind my ribs", "core": "anger" },
+    { "kind": "metaphor", "text": "drowning in deadlines", "core": "fear" },
+    { "kind": "metaphor", "text": "a grey blanket over everything", "core": "sadness" },
+    { "kind": "metaphor", "text": "I just found out and I'm floored", "core": "surprise" },
+    { "kind": "metaphor", "text": "wrapped in a warm quilt of people I love", "core": "love" },
+    { "kind": "metaphor", "text": "my blood is boiling", "core": "anger" },
+    { "kind": "metaphor", "text": "my heart is cracked down the middle", "core": "sadness" },
+
+    { "kind": "negation", "text": "not happy", "core": "sadness", "blend": null },
+    { "kind": "negation", "text": "I'm not angry, just disappointed", "core": "sadness", "blend": null },
+    { "kind": "negation", "text": "I'm not okay", "core": "sadness" },
+    { "kind": "negation", "text": "can't stop smiling", "core": "joy", "blend": null },
+
+    { "kind": "sarcasm", "text": "oh great, another Monday", "core": "anger" },
+    { "kind": "sarcasm", "text": "yeah, just thrilled to be stuck in traffic", "core": "anger" },
+    { "kind": "sarcasm", "text": "fantastic, my flight got cancelled again", "core": "anger" },
+
+    { "kind": "alias", "text": "stoked", "core": "joy" },
+    { "kind": "alias", "text": "so salty about that game", "core": "anger" },
+    { "kind": "alias", "text": "feeling blue", "core": "sadness" },
+    { "kind": "alias", "text": "on edge", "core": "fear" },
+    { "kind": "alias", "text": "mind blown", "core": "surprise" },
+    { "kind": "alias", "text": "heartbroken", "core": "sadness" },
+    { "kind": "alias", "text": "smitten", "core": "love" },
+    { "kind": "alias", "text": "fed up", "core": "anger" },
+    { "kind": "alias", "text": "chill", "core": "love" },
+
+    { "kind": "nonsense", "text": "zxcv bnm", "core": "love", "blend": null },
+    { "kind": "nonsense", "text": "the weather is 72 degrees", "core": "love", "blend": null },
+    { "kind": "nonsense", "text": "banana", "core": "love", "blend": null }
+  ]
+}
