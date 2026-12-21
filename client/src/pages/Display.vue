@@ -1,28 +1,18 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref } from "vue";
-import qrcode from "qrcode-generator";
+import { onBeforeUnmount, onMounted, ref } from "vue";
+import IntroOverlay from "../display/IntroOverlay.vue";
+import QrCode from "../display/QrCode.vue";
 import { LivingScene } from "../display/scene";
 import { connectDisplay } from "../display/socket";
 
 const host = ref<HTMLDivElement>();
 const visitorUrl = ref("");
 const idle = ref(false);
+const intro = ref(false);
+const reduced = ref(false);
 const scene = new LivingScene();
 const cleanups: (() => void)[] = [];
 let alive = true;
-
-/** QR as an SVG path of rounded dots, drawn on a soft light tile so every phone camera reads it. */
-const qr = computed(() => {
-  if (!visitorUrl.value) return null;
-  const q = qrcode(0, "M");
-  q.addData(visitorUrl.value);
-  q.make();
-  const n = q.getModuleCount();
-  let d = "";
-  for (let r = 0; r < n; r++)
-    for (let c = 0; c < n; c++) if (q.isDark(r, c)) d += `M${c + 0.5},${r + 0.08}a.42.42 0 1 1 0 .84a.42.42 0 1 1 0-.84`;
-  return { n, d };
-});
 
 async function resolveVisitorUrl() {
   const override = new URLSearchParams(location.search).get("url");
@@ -43,6 +33,27 @@ function toggleFullscreen() {
   else document.documentElement.requestFullscreen().catch(() => {});
 }
 
+const INTRO_KEY = "lc-intro-seen";
+
+/** The guide opens on a browser's first visit. ?intro forces it, ?intro=0 keeps it away. */
+function shouldOpenIntro(params: URLSearchParams) {
+  if (params.has("intro")) return params.get("intro") !== "0";
+  try {
+    return localStorage.getItem(INTRO_KEY) === null;
+  } catch {
+    return true; // private mode
+  }
+}
+
+function closeIntro() {
+  intro.value = false;
+  try {
+    localStorage.setItem(INTRO_KEY, "1");
+  } catch {
+    /* private mode */
+  }
+}
+
 /** Hide the cursor and the full-screen button after 3 s without movement. */
 function watchIdle() {
   let timer: ReturnType<typeof setTimeout>;
@@ -52,6 +63,11 @@ function watchIdle() {
     timer = setTimeout(() => (idle.value = true), 3000);
   };
   const onKey = (e: KeyboardEvent) => {
+    // Skip modifiers and repeats: Cmd+H hides the app on a Mac, and a held key would flicker the guide.
+    if ((e.key === "?" || e.key === "h" || e.key === "H") && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) {
+      if (intro.value) closeIntro();
+      else intro.value = true;
+    }
     if (e.key === "f" || e.key === "F") toggleFullscreen();
     if (e.key === "e" || e.key === "E") {
       scene.emoji = !scene.emoji;
@@ -93,7 +109,7 @@ function keepAwake() {
 
 onMounted(async () => {
   const params = new URLSearchParams(location.search);
-  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches || params.has("reduced");
+  reduced.value = matchMedia("(prefers-reduced-motion: reduce)").matches || params.has("reduced");
   // 8-bit emoji mode is on by default: ?emoji=0 / ?emoji sets it, E toggles it, and the choice is remembered per screen.
   const stored = (() => {
     try {
@@ -103,10 +119,11 @@ onMounted(async () => {
     }
   })();
   scene.emoji = params.has("emoji") ? params.get("emoji") !== "0" : stored !== "0"; // on by default
+  intro.value = shouldOpenIntro(params);
   watchIdle();
   keepAwake();
   resolveVisitorUrl().then((u) => (visitorUrl.value = u));
-  await scene.mount(host.value!, { reduced, debug: params.has("debug") });
+  await scene.mount(host.value!, { reduced: reduced.value, debug: params.has("debug") });
   if (alive) cleanups.push(connectDisplay((ev) => scene.spawn(ev)));
 });
 
@@ -118,15 +135,12 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div class="display" :class="{ idle }">
+  <div class="display" :class="{ idle: idle && !intro }">
     <div ref="host" class="canvas" />
 
-    <aside class="invite">
+    <aside class="invite" :class="{ away: intro }">
       <p class="prompt">What are you feeling<br />right in this moment?</p>
-      <svg v-if="qr" class="qr" :viewBox="`-2 -2 ${qr.n + 4} ${qr.n + 4}`" role="img" :aria-label="`Scan to visit ${visitorUrl}`">
-        <rect x="-2" y="-2" :width="qr.n + 4" :height="qr.n + 4" rx="2.5" fill="#eef2f0" />
-        <path :d="qr.d" fill="#0a1424" />
-      </svg>
+      <QrCode v-if="visitorUrl" class="qr" :url="visitorUrl" />
     </aside>
 
     <button class="fs" aria-label="Full screen (F)" @click="toggleFullscreen">
@@ -134,6 +148,10 @@ onBeforeUnmount(() => {
         <path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" />
       </svg>
     </button>
+
+    <Transition name="guide">
+      <IntroOverlay v-if="intro" :url="visitorUrl" :reduced="reduced" @close="closeIntro" />
+    </Transition>
   </div>
 </template>
 
@@ -150,7 +168,9 @@ onBeforeUnmount(() => {
   align-items: flex-end;
   gap: clamp(0.75rem, 1.2vw, 1.5rem);
   pointer-events: none;
+  transition: opacity 0.6s ease;
 }
+.invite.away { opacity: 0; } /* the guide shows a larger copy of the code */
 .prompt {
   margin: 0;
   text-align: right;
@@ -184,4 +204,11 @@ onBeforeUnmount(() => {
   transition: opacity 0.8s;
 }
 .idle .fs { opacity: 0; pointer-events: none; }
+
+.guide-enter-active, .guide-leave-active { transition: opacity 0.6s ease; }
+.guide-enter-from, .guide-leave-to { opacity: 0; }
+.guide-leave-active { pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  .guide-enter-active, .guide-leave-active { transition: none; }
+}
 </style>

@@ -114,6 +114,8 @@ npm test           # analyzer, fallback, safety, rate limit, palette and schema 
 
 Open `http://localhost:5173/display` on the laptop and scan the QR code with a phone on the same Wi-Fi. Add `?debug` to the display URL for an fps counter, `?reduced` to preview reduced motion. Press `F` for full screen. 8-bit mode is on by default; press `E` or add `?emoji=0` to turn it off (`?emoji` turns it back on): each feeling also pops out 4–5 original pixel-art icons that float up and fade; the choice is remembered per screen.
 
+The first time a browser opens the display, a short guide explains what the canvas is and how to take part. It closes with Begin, `Esc`, `Enter`, a click outside the card, or by itself after 45 seconds. Press `?` or `H` to open it again. Add `?intro=0` to the display URL to skip it on an unattended screen, or `?intro` to always show it.
+
 Production: `npm run build && npm start` serves the built client and the API on `$PORT`. Set `PUBLIC_URL` if the visitor URL differs from the display's origin.
 
 ## Deploy
